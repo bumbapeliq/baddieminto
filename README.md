@@ -3,8 +3,6 @@ Badminton Doubles Randomizer (SPA)
 Deskripsi
 - Web app sederhana untuk mengacak tim badminton (double) dengan fitur fairness, blacklist pasangan, history pertandingan, pengaturan lapangan, sistem peringkat, serta export/import JSON. Tidak membutuhkan server/backend; semua data tersimpan di localStorage browser.
 
-Cara Menjalankan
-- Buka file `index.html` dengan browser modern (Chrome/Edge/Firefox). Tidak perlu instalasi.
 
 Fitur
 - Pemain
@@ -31,7 +29,6 @@ Fitur
 Catatan Desain
 - Fairness: Pemilihan pemain mengutamakan jumlah main paling sedikit, lalu yang paling lama tidak bermain. Untuk kombinasi tim, sistem mencoba beberapa opsi untuk menghindari pasangan yang ada di blacklist.
 - Peringkat: hanya naik berdasarkan total menang dan threshold yang disetel. Tidak ada penurunan otomatis; namun jika Anda menghapus history, total menang akan berkurang dan peringkat dihitung ulang sehingga bisa turun.
-- JSON sebagai database: menggunakan `localStorage` dan bisa diexport/import sebagai file JSON apa adanya.
 
 Struktur Proyek
 - `index.html` — Halaman utama (SPA)
