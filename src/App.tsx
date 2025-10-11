@@ -56,45 +56,64 @@ export default function App(){
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      <Header title="Badminton Match" active={tab} onSelect={(k)=>setTab(k)} />
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6">
-        {tab==='dashboard' && (
+      <Header
+        title="Badminton Match"
+        active={tab}
+        onSelect={(k)=>{
+          setTab(k)
+          const id = `sec-${k}`
+          requestAnimationFrame(()=>{
+            const el = document.getElementById(id)
+            if(el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          })
+        }}
+      />
+      <main className="mx-auto max-w-7xl space-y-10 px-4 py-6">
+        <section id="sec-dashboard">
           <DashboardPanel
             state={state}
             onStartMatch={startMatchOnCourt}
             onFinishMatch={finishMatch}
             onCancelMatch={cancelMatch}
           />
-        )}
-        {tab==='players' && (<>
+        </section>
+
+        <section id="sec-players">
           <PageHeader title="Pemain" subtitle="Kelola pemain, rank, dan blacklist pasangan" />
           <PlayersPage state={state} setState={setState} />
-        </>)}
-        {tab==='courts' && (<>
+        </section>
+
+        <section id="sec-courts">
           <PageHeader title="Lapangan & Pertandingan" subtitle="Atur lapangan dan jalankan pertandingan" />
           <CourtsPage state={state} setState={setState} onStart={startMatchOnCourt} onFinish={finishMatch} onCancel={cancelMatch} />
-        </>)}
-        {tab==='leaderboard' && (<>
+        </section>
+
+        <section id="sec-leaderboard">
           <PageHeader title="Leaderboard" subtitle="Peringkat ELO dan performa pemain" />
           <LeaderboardPanel state={state} />
-        </>)}
-        {tab==='history' && (<>
+        </section>
+
+        <section id="sec-history">
           <PageHeader title="History" subtitle="Daftar pertandingan yang telah selesai" />
           <HistoryPage state={state} setState={setState} />
-        </>)}
-        {tab==='settings' && (<>
+        </section>
+
+        <section id="sec-settings">
           <PageHeader title="Pengaturan" subtitle="Threshold peringkat dan preferensi" />
           <SettingsPage state={state} setState={setState} />
-        </>)}
-        {tab==='data' && (<>
+        </section>
+
+        <section id="sec-data">
           <PageHeader title="Data" subtitle="Backup dan restore data localStorage" />
           <DataPage state={state} setState={setState} />
-        </>)}
-        {tab==='misc' && (<>
+        </section>
+
+        <section id="sec-misc">
           <PageHeader title="Misc" subtitle="Utilitas tambahan seperti clear data" />
           <MiscPage state={state} setState={setState} />
-        </>)}
-        <footer className="py-2 text-center text-xs text-slate-500">Data disimpan lokal (localStorage). Gunakan Export/Import JSON untuk backup.</footer>
+        </section>
+
+        <footer className="py-6 text-center text-xs text-slate-500">Data disimpan lokal (localStorage). Gunakan Export/Import JSON untuk backup.</footer>
       </main>
     </div>
   )
