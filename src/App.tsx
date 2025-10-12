@@ -10,7 +10,7 @@ import SettingsPage from '@/pages/SettingsPage'
 import DataPage from '@/pages/DataPage'
 import MiscPage from '@/pages/MiscPage'
 import type { State, Match } from '@/types'
-import { uid, now, pickPlayersForMatch, rankForWins } from '@/lib/core'
+import { uid, now, pickPlayersForMatch, rankForWins, getCurrentlyPlayingIds, isPairBlacklisted } from '@/lib/core'
 import { useLocalState } from '@/hooks/useLocalState'
 
 export default function App(){
@@ -23,6 +23,20 @@ export default function App(){
     const sel = pickPlayersForMatch(state); if(!sel) return alert('Tidak cukup pemain atau kombinasi gagal (blacklist).');
     const ids=[...sel.A,...sel.B]; const snapshotNames:Record<string,string>={}; ids.forEach(id=>{ const p=state.players.find(x=>x.id===id); if(p) snapshotNames[id]=p.name })
     const match:Match={ id:uid(), courtId, ts:now(), teamA:sel.A, teamB:sel.B, status:'ongoing', winner:null, snapshotNames }
+    setState(s=>({...s, matches:[...s.matches, match], courts:s.courts.map(c=>c.id===courtId?{...c, currentMatchId: match.id}:c)}))
+  }
+
+  function startMatchOnCourtManual(courtId:string, A:string[], B:string[]){
+    const court = state.courts.find(c=>c.id===courtId); if(!court) return alert('Lapangan tidak ditemukan');
+    if(court.currentMatchId){ const m = state.matches.find(m=>m.id===court.currentMatchId); if(m&&m.status==='ongoing') return alert('Lapangan ini masih ada pertandingan berjalan.') }
+    const playing = getCurrentlyPlayingIds(state.matches)
+    const all = [...A,...B]
+    if(all.length!==4 || new Set(all).size!==4) return alert('Pilih 4 pemain berbeda.')
+    if(all.some(id=>playing.has(id))) return alert('Ada pemain yang sedang bermain.')
+    if(isPairBlacklisted(state.blacklist, A[0], A[1]) || isPairBlacklisted(state.blacklist, B[0], B[1])) return alert('Pasangan ter-blacklist, pilih kombinasi lain.')
+    const snapshotNames:Record<string,string>={}
+    all.forEach(id=>{ const p=state.players.find(x=>x.id===id); if(p) snapshotNames[id]=p.name })
+    const match:Match={ id:uid(), courtId, ts:now(), teamA:A, teamB:B, status:'ongoing', winner:null, snapshotNames }
     setState(s=>({...s, matches:[...s.matches, match], courts:s.courts.map(c=>c.id===courtId?{...c, currentMatchId: match.id}:c)}))
   }
 
@@ -73,6 +87,7 @@ export default function App(){
           <DashboardPanel
             state={state}
             onStartMatch={startMatchOnCourt}
+            onStartMatchManual={startMatchOnCourtManual}
             onFinishMatch={finishMatch}
             onCancelMatch={cancelMatch}
           />

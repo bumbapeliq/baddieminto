@@ -13,4 +13,3 @@ export function DefaultState(): State {
     meta: { createdAt: now(), updatedAt: now(), version: 1 },
   }
 }
-

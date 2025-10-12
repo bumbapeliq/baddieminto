@@ -19,7 +19,11 @@ export function Header({ title, active, onSelect }: { title: string; active: Tab
     <header className="border-b border-slate-200 bg-white/70 backdrop-blur">
       <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center justify-between gap-3">
-          <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-emerald-400 to-amber-400" />
+          <img
+            src="https://badminton.rotinoo.com/roti_racket.png"
+            alt="Logo"
+            className="h-8 w-8 rounded-lg object-cover"
+          />
           <h1 className="text-lg font-bold text-slate-900">{title}</h1>
           <button
             aria-label={open ? 'Tutup menu' : 'Buka menu'}

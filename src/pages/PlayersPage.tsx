@@ -43,12 +43,21 @@ export default function PlayersPage({ state, setState }: { state: State, setStat
           {players.length===0? <div className="text-slate-600">Belum ada pemain.</div> : (
             <div className="space-y-2">
               {players.map(p=>{ const wr = p.games? Math.round((p.wins/p.games)*100):0; return (
-                <div key={p.id} className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 p-3">
-                  <div>
-                    <div className="flex items-center gap-2"><span className="font-semibold">{p.name}</span><Badge>{RANKS[p.rank]}</Badge><Badge variant="green">WR {wr}%</Badge></div>
-                    <div className="text-sm text-slate-600">Menang: {p.wins} • Kalah: {p.losses} • Main: {p.games} {p.lastPlayed?`• Terakhir: ${fmt(p.lastPlayed)}`:''}</div>
+                <div key={p.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold truncate max-w-[180px] sm:max-w-[260px]">{p.name}</span>
+                        <Badge>{RANKS[p.rank]}</Badge>
+                        <Badge variant="green">WR {wr}%</Badge>
+                      </div>
+                      <div className="text-sm text-slate-600">Menang: {p.wins} • Kalah: {p.losses} • Main: {p.games} {p.lastPlayed?`• Terakhir: ${fmt(p.lastPlayed)}`:''}</div>
+                    </div>
+                    <div className="flex flex-shrink-0 gap-2 self-start sm:self-center">
+                      <Button variant="secondary" onClick={()=>renamePlayer(p.id)}>Rename</Button>
+                      <Button variant="destructive" onClick={()=>deletePlayer(p.id)}>Hapus</Button>
+                    </div>
                   </div>
-                  <div className="flex gap-2"><Button variant="secondary" onClick={()=>renamePlayer(p.id)}>Rename</Button><Button variant="destructive" onClick={()=>deletePlayer(p.id)}>Hapus</Button></div>
                 </div>
               )})}
             </div>
@@ -75,7 +84,7 @@ export default function PlayersPage({ state, setState }: { state: State, setStat
             {Object.keys(state.blacklist).length===0? <div className="text-slate-600">Belum ada pasangan ter-blacklist.</div> : (
               Object.keys(state.blacklist).map(k=>{ const [a,b]=k.split('|'); const pa=state.players.find(p=>p.id===a); const pb=state.players.find(p=>p.id===b); return (
                 <div key={k} className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 p-3">
-                  <div className="font-medium">{pa?.name||'Unknown'} × {pb?.name||'Unknown'}</div>
+                  <div className="font-medium">{pa?.name||'Unknown'} A- {pb?.name||'Unknown'}</div>
                   <Button variant="destructive" onClick={()=>removeBlacklist(k)}>Hapus</Button>
                 </div>
               )})
@@ -86,3 +95,4 @@ export default function PlayersPage({ state, setState }: { state: State, setStat
     </div>
   )
 }
+
