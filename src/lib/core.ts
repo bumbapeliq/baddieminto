@@ -30,6 +30,9 @@ export function pickPlayersForMatch(state: State){
 
   // Helper to test a chosen 4 players and return a valid pairing
   function tryQuad(ids: string[]){
+    // avoid repeating the exact same quartet as recent matches
+    const key = ids.slice().sort().join('|')
+    if (recentQuartets.has(key)) return null
     const [a,b,c,d] = ids
     const opts = [ {A:[a,b],B:[c,d]}, {A:[a,c],B:[b,d]}, {A:[a,d],B:[b,c]} ]
     for (const op of opts){
@@ -37,6 +40,17 @@ export function pickPlayersForMatch(state: State){
     }
     return null as null | {A:string[];B:string[]}
   }
+
+  // Build set of recent quartets to reduce repetition
+  const recentQuartets = new Set<string>()
+  state.matches
+    .slice()
+    .sort((a,b)=> b.ts - a.ts)
+    .slice(0, 12)
+    .forEach(m=>{
+      const ids = [...m.teamA, ...m.teamB]
+      if (ids.length===4) recentQuartets.add(ids.slice().sort().join('|'))
+    })
 
   // Bucket by games to force near-equal participation
   const minGames = Math.min(...available.map(p=>p.games))
@@ -49,53 +63,56 @@ export function pickPlayersForMatch(state: State){
   const T1 = Math.min(6, b1.length)
   const T2 = Math.min(4, b2.length)
 
+  // Random sampling per strategy to avoid repetition
+  function sampleIds(arr: {id:string}[], take: number){
+    if(arr.length < take) return null as string[] | null
+    const idxs = [...Array(arr.length).keys()]
+    for(let i=idxs.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [idxs[i],idxs[j]]=[idxs[j],idxs[i]] }
+    return idxs.slice(0,take).map(i=>arr[i].id)
+  }
+
   // Strategy 1: 4 from b0
   if (b0.length>=4){
-    for(let i=0;i<T0;i++) for(let j=i+1;j<T0;j++) for(let k=j+1;k<T0;k++) for(let l=k+1;l<T0;l++){
-      const res = tryQuad([b0[i].id,b0[j].id,b0[k].id,b0[l].id])
-      if(res) return res
+    for(let t=0;t<80;t++){
+      const ids = sampleIds(b0.slice(0,T0), 4); if(!ids) break; const res = tryQuad(ids); if(res) return res
     }
   }
   // Strategy 2: 3 from b0 + 1 from b1
   if (b0.length>=3 && b1.length>=1){
-    for(let i=0;i<T0;i++) for(let j=i+1;j<T0;j++) for(let k=j+1;k<T0;k++) for(let l=0;l<T1;l++){
-      const res = tryQuad([b0[i].id,b0[j].id,b0[k].id,b1[l].id])
-      if(res) return res
+    for(let t=0;t<80;t++){
+      const a = sampleIds(b0.slice(0,T0),3); const b = sampleIds(b1.slice(0,T1),1)
+      if(a&&b){ const res=tryQuad([...a,...b]); if(res) return res }
     }
   }
   // Strategy 3: 2 from b0 + 2 from b1
   if (b0.length>=2 && b1.length>=2){
-    for(let i=0;i<T0;i++) for(let j=i+1;j<T0;j++) for(let k=0;k<T1;k++) for(let l=k+1;l<T1;l++){
-      const res = tryQuad([b0[i].id,b0[j].id,b1[k].id,b1[l].id])
-      if(res) return res
+    for(let t=0;t<80;t++){
+      const a = sampleIds(b0.slice(0,T0),2); const b = sampleIds(b1.slice(0,T1),2)
+      if(a&&b){ const res=tryQuad([...a,...b]); if(res) return res }
     }
   }
   // Strategy 4: 1 from b0 + 3 from b1
   if (b0.length>=1 && b1.length>=3){
-    for(let i=0;i<T0;i++) for(let j=0;j<T1;j++) for(let k=j+1;k<T1;k++) for(let l=k+1;l<T1;l++){
-      const res = tryQuad([b0[i].id,b1[j].id,b1[k].id,b1[l].id])
-      if(res) return res
+    for(let t=0;t<80;t++){
+      const a = sampleIds(b0.slice(0,T0),1); const b = sampleIds(b1.slice(0,T1),3)
+      if(a&&b){ const res=tryQuad([...a,...b]); if(res) return res }
     }
   }
   // Strategy 5: expand to b2 minimally
   if (b2.length>0){
-    const pools: string[][] = []
-    // 2 from b0 + 1 from b1 + 1 from b2
-    if (b0.length>=2 && b1.length>=1){
-      for(let i=0;i<T0;i++) for(let j=i+1;j<T0;j++) for(let k=0;k<T1;k++) for(let l=0;l<T2;l++){
-        pools.push([b0[i].id,b0[j].id,b1[k].id,b2[l].id])
+    for(let t=0;t<100;t++){
+      const pick: string[] = []
+      const need0 = Math.min(2, Math.max(0, 2 - Math.floor(Math.random()*2))) // bias to use up to 2 from b0
+      const need1 = Math.min(2, 4 - need0 - 1)
+      const need2 = 4 - need0 - need1
+      const a = need0? sampleIds(b0.slice(0,T0), need0):[]
+      const b = need1? sampleIds(b1.slice(0,T1), need1):[]
+      const c = need2? sampleIds(b2.slice(0,T2), need2):[]
+      if((a?.length||0)+(b?.length||0)+(c?.length||0)===4){
+        const res = tryQuad([...(a as string[]), ...(b as string[]), ...(c as string[])])
+        if(res) return res
       }
     }
-    // 1 from each bucket + 1 extra from b1/b2
-    if (b0.length>=1 && b1.length>=1){
-      for(let i=0;i<T0;i++) for(let j=0;j<T1;j++) for(let k=0;k<T2;k++){
-        // extra from b1
-        for(let e=j+1;e<T1;e++) pools.push([b0[i].id,b1[j].id,b1[e].id,b2[k].id])
-        // or extra from b2
-        for(let e=k+1;e<T2;e++) pools.push([b0[i].id,b1[j].id,b2[k].id,b2[e].id])
-      }
-    }
-    for(const ids of pools){ const res = tryQuad(ids); if(res) return res }
   }
 
   // Ultimate fallback: fairness-ordered list with progressive K

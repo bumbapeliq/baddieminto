@@ -40,6 +40,23 @@ export default function App(){
     setState(s=>({...s, matches:[...s.matches, match], courts:s.courts.map(c=>c.id===courtId?{...c, currentMatchId: match.id}:c)}))
   }
 
+  function editOngoingMatch(matchId:string, A:string[], B:string[]){
+    setState(s=>{
+      const m = s.matches.find(x=>x.id===matchId); if(!m||m.status!=='ongoing') return s
+      const playing = getCurrentlyPlayingIds(s.matches)
+      // allow current 4 to be re-selected
+      ;[...m.teamA, ...m.teamB].forEach(id=> playing.delete(id))
+      const all=[...A,...B]
+      if(all.length!==4 || new Set(all).size!==4){ alert('Pilih 4 pemain berbeda.'); return s }
+      if(all.some(id=>playing.has(id))){ alert('Ada pemain yang sedang bermain.'); return s }
+      if(isPairBlacklisted(s.blacklist, A[0], A[1]) || isPairBlacklisted(s.blacklist, B[0], B[1])){ alert('Pasangan ter-blacklist, pilih kombinasi lain.'); return s }
+      const snapshotNames:Record<string,string>={}
+      all.forEach(id=>{ const p=s.players.find(x=>x.id===id); if(p) snapshotNames[id]=p.name })
+      const matches = s.matches.map(x=> x.id===matchId?{...x, teamA:A, teamB:B, snapshotNames: {...x.snapshotNames, ...snapshotNames}}:x)
+      return {...s, matches}
+    })
+  }
+
   function finishMatch(matchId:string, winner:'A'|'B'){
     setState(s=>{
       const m = s.matches.find(x=>x.id===matchId); if(!m||m.status!=='ongoing') return s
@@ -88,6 +105,7 @@ export default function App(){
             state={state}
             onStartMatch={startMatchOnCourt}
             onStartMatchManual={startMatchOnCourtManual}
+            onEditMatch={editOngoingMatch}
             onFinishMatch={finishMatch}
             onCancelMatch={cancelMatch}
           />
