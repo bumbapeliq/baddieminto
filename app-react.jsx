@@ -23,7 +23,7 @@ function DefaultState(){
     courts: [],
     blacklist: {},
     matches: [],
-    settings: { promotionThresholds: [5, 15, 30] },
+    settings: { promotionThresholds: [5, 15, 30], recentPairLimit: 5 },
     meta: { createdAt: now(), updatedAt: now(), version: 1 }
   };
 }
@@ -53,10 +53,58 @@ function getCurrentlyPlayingIds(matches){
 
 function isPairBlacklisted(blacklist, a,b){ return !!blacklist[pairKey(a,b)]; }
 
+// Build a set of recent pairs to avoid repeating the same partners too often
+function getRecentPairs(matches, windowSize = 5){
+  const recent = matches
+    .filter(m => m.status === 'ongoing' || m.status === 'completed')
+    .slice()
+    .sort((a,b)=> b.ts - a.ts)
+    .slice(0, Math.max(0, windowSize));
+  const set = new Set();
+  for(const m of recent){
+    if(Array.isArray(m.teamA) && m.teamA.length===2) set.add(pairKey(m.teamA[0], m.teamA[1]));
+    if(Array.isArray(m.teamB) && m.teamB.length===2) set.add(pairKey(m.teamB[0], m.teamB[1]));
+  }
+  return set;
+}
+
+function buildPartnerCounts(matches){
+  const map = new Map();
+  matches.filter(m=> m.status==='ongoing' || m.status==='completed').forEach(m=>{
+    if(Array.isArray(m.teamA) && m.teamA.length===2){ const k = pairKey(m.teamA[0], m.teamA[1]); map.set(k, (map.get(k)||0)+1); }
+    if(Array.isArray(m.teamB) && m.teamB.length===2){ const k = pairKey(m.teamB[0], m.teamB[1]); map.set(k, (map.get(k)||0)+1); }
+  });
+  return map;
+}
+// Players who appeared in the most recent N matches (exclude 'canceled')
+function getRecentlyPlayedIds(matches, cooldownMatches = 1){
+  const recent = matches
+    .filter(m => m.status === 'ongoing' || m.status === 'completed')
+    .slice()
+    .sort((a,b)=> b.ts - a.ts)
+    .slice(0, Math.max(0, cooldownMatches));
+  const set = new Set();
+  for(const m of recent){ [...m.teamA, ...m.teamB].forEach(id=>set.add(id)); }
+  return set;
+}
+
 function pickPlayersForMatch(state){
   const playing = getCurrentlyPlayingIds(state.matches);
-  const available = state.players.filter(p => !playing.has(p.id));
+  const recentPlayed = getRecentlyPlayedIds(state.matches, 1);
+  let available = state.players.filter(p => !playing.has(p.id));
+  const excl = available.filter(p=>!recentPlayed.has(p.id));
+  if (excl.length >= 4) available = excl;
   if (available.length < 4) return null;
+
+  // Identify the lowest-games group (players catching up) to avoid pairing them together repeatedly
+  const minGames = Math.min(...available.map(p=>p.games));
+  const lowGroupIds = new Set(available.filter(p=>p.games === minGames).map(p=>p.id));
+
+  // Recent pairs cooldown to reduce same-partner repetition
+  const recentPairs = getRecentPairs(state.matches, Math.max(0, state.settings.recentPairLimit ?? 6));
+
+  // Partner frequencies across history to promote unique pairings
+  const partnerCounts = buildPartnerCounts(state.matches);
 
   const sorted = [...available].sort((a,b) => {
     if (a.games !== b.games) return a.games - b.games;
@@ -75,15 +123,46 @@ function pickPlayersForMatch(state){
     }
     const [a,b,c,d] = pick;
     const options = [ {A:[a,b],B:[c,d]}, {A:[a,c],B:[b,d]}, {A:[a,d],B:[b,c]} ];
+
+    const okBlacklist = (op) => !isPairBlacklisted(state.blacklist, op.A[0],op.A[1]) && !isPairBlacklisted(state.blacklist, op.B[0],op.B[1]);
+    const avoidRecent = (op) => !recentPairs.has(pairKey(op.A[0],op.A[1])) && !recentPairs.has(pairKey(op.B[0],op.B[1]));
+    const preferMixing = (op) => {
+      const lowA = (lowGroupIds.has(op.A[0])?1:0) + (lowGroupIds.has(op.A[1])?1:0);
+      const lowB = (lowGroupIds.has(op.B[0])?1:0) + (lowGroupIds.has(op.B[1])?1:0);
+      return lowA <= 1 && lowB <= 1;
+    };
+    const partnerCount = (op) => {
+      const cA = partnerCounts.get(pairKey(op.A[0], op.A[1])) || 0;
+      const cB = partnerCounts.get(pairKey(op.B[0], op.B[1])) || 0;
+      return {cA, cB};
+    };
+
+    let best = null; let bestScore = null;
+    const cmp = (a,b)=>{ for(let i=0;i<Math.max(a.length,b.length);i++){ const av=a[i]??0, bv=b[i]??0; if(av<bv) return -1; if(av>bv) return 1; } return 0 };
     for(const op of options){
-      if(!isPairBlacklisted(state.blacklist, op.A[0],op.A[1]) && !isPairBlacklisted(state.blacklist, op.B[0],op.B[1])) return op;
+      if(!okBlacklist(op)) continue;
+      const mixPenalty = preferMixing(op) ? 0 : 1;
+      const recentPenalty = avoidRecent(op) ? 0 : 1;
+      const {cA,cB} = partnerCount(op);
+      const nonFreshCount = (cA>0?1:0) + (cB>0?1:0);
+      const sumCount = cA + cB;
+      const score = [mixPenalty, recentPenalty, nonFreshCount, sumCount];
+      if(!best || cmp(score, bestScore) < 0){ best = op; bestScore = score; }
     }
+    if(best) return best;
   }
   const [a,b,c,d] = sorted.slice(0,4).map(p=>p.id);
   const options = [ {A:[a,b],B:[c,d]}, {A:[a,c],B:[b,d]}, {A:[a,d],B:[b,c]} ];
-  for(const op of options){
-    if(!isPairBlacklisted(state.blacklist, op.A[0],op.A[1]) && !isPairBlacklisted(state.blacklist, op.B[0],op.B[1])) return op;
-  }
+  const okBlacklist = (op) => !isPairBlacklisted(state.blacklist, op.A[0],op.A[1]) && !isPairBlacklisted(state.blacklist, op.B[0],op.B[1]);
+  const avoidRecent = (op) => !recentPairs.has(pairKey(op.A[0],op.A[1])) && !recentPairs.has(pairKey(op.B[0],op.B[1]));
+  const preferMixing = (op) => {
+    const lowA = (lowGroupIds.has(op.A[0])?1:0) + (lowGroupIds.has(op.A[1])?1:0);
+    const lowB = (lowGroupIds.has(op.B[0])?1:0) + (lowGroupIds.has(op.B[1])?1:0);
+    return lowA <= 1 && lowB <= 1;
+  };
+  let best = null; let bestScore = null; const cmp=(a,b)=>{for(let i=0;i<Math.max(a.length,b.length);i++){const av=a[i]??0,bv=b[i]??0; if(av<bv) return -1; if(av>bv) return 1;} return 0};
+  for(const op of options){ if(!okBlacklist(op)) continue; const mixPenalty=preferMixing(op)?0:1; const recentPenalty=avoidRecent(op)?0:1; const cA=partnerCounts.get(pairKey(op.A[0],op.A[1]))||0; const cB=partnerCounts.get(pairKey(op.B[0],op.B[1]))||0; const nonFresh=(cA>0?1:0)+(cB>0?1:0); const sum=cA+cB; const score=[mixPenalty,recentPenalty,nonFresh,sum]; if(!best||cmp(score,bestScore)<0){best=op; bestScore=score;}}
+  if(best) return best;
   return null;
 }
 
@@ -385,16 +464,18 @@ function SettingsPanel({state, setState}){
   const [t1, setT1] = useState(state.settings.promotionThresholds[0]);
   const [t2, setT2] = useState(state.settings.promotionThresholds[1]);
   const [t3, setT3] = useState(state.settings.promotionThresholds[2]);
+  const [r, setR] = useState(state.settings.recentPairLimit ?? 5);
 
   function save(){
     const arr = [parseInt(t1)||1, parseInt(t2)||((parseInt(t1)||1)+1), parseInt(t3)||((parseInt(t2)||2)+1)].sort((a,b)=>a-b);
-    setState(s=> ({...s, settings: {...s.settings, promotionThresholds: arr}, players: recomputeAllRanks(s.players, arr)}));
-    alert('Threshold disimpan dan peringkat dihitung ulang.');
+    const rp = Math.max(0, parseInt(r)||0);
+    setState(s=> ({...s, settings: {...s.settings, promotionThresholds: arr, recentPairLimit: rp}, players: recomputeAllRanks(s.players, arr)}));
+    alert('Pengaturan disimpan dan peringkat dihitung ulang.');
   }
 
   return (
     <Card title="Pengaturan Sistem">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
         <div>
           <label className="block text-sm text-slate-700 mb-1">Pemula → Menengah (menang ≥)</label>
           <Input type="number" min="1" step="1" value={t1} onChange={e=>setT1(e.target.value)} />
@@ -406,6 +487,10 @@ function SettingsPanel({state, setState}){
         <div>
           <label className="block text-sm text-slate-700 mb-1">Lumayan Jago → Master (menang ≥)</label>
           <Input type="number" min="1" step="1" value={t3} onChange={e=>setT3(e.target.value)} />
+        </div>
+        <div>
+          <label className="block text-sm text-slate-700 mb-1">Cooldown Pasangan (match)</label>
+          <Input type="number" min="0" step="1" value={r} onChange={e=>setR(e.target.value)} />
         </div>
       </div>
       <div className="mt-3"><Button onClick={save}>Simpan</Button></div>

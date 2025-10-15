@@ -22,23 +22,102 @@ export function isPairBlacklisted(blacklist: Record<string, boolean>, a: string,
   return !!blacklist[pairKey(a,b)]
 }
 
+// Build a set of recent pairs to avoid repeating the same partners too often
+function getRecentPairs(matches: Match[], windowSize = 6){
+  const recent = matches
+    .filter(m => m.status === 'ongoing' || m.status === 'completed')
+    .slice()
+    .sort((a,b)=> b.ts - a.ts)
+    .slice(0, Math.max(0, windowSize))
+  const set = new Set<string>()
+  for(const m of recent){
+    if(m.teamA?.length===2) set.add(pairKey(m.teamA[0], m.teamA[1]))
+    if(m.teamB?.length===2) set.add(pairKey(m.teamB[0], m.teamB[1]))
+  }
+  return set
+}
+
+// Build partner frequency map from history (ongoing + completed)
+function buildPartnerCounts(matches: Match[]){
+  const map = new Map<string, number>()
+  matches
+    .filter(m => m.status === 'ongoing' || m.status === 'completed')
+    .forEach(m => {
+      if(m.teamA?.length===2){ const k = pairKey(m.teamA[0], m.teamA[1]); map.set(k, (map.get(k)||0)+1) }
+      if(m.teamB?.length===2){ const k = pairKey(m.teamB[0], m.teamB[1]); map.set(k, (map.get(k)||0)+1) }
+    })
+  return map
+}
+
+// Players who appeared in the most recent N matches (exclude 'canceled')
+function getRecentlyPlayedIds(matches: Match[], cooldownMatches = 1){
+  const recent = matches
+    .filter(m => m.status === 'ongoing' || m.status === 'completed')
+    .slice()
+    .sort((a,b)=> b.ts - a.ts)
+    .slice(0, Math.max(0, cooldownMatches))
+  const set = new Set<string>()
+  for(const m of recent){
+    ;[...m.teamA, ...m.teamB].forEach(id => set.add(id))
+  }
+  return set
+}
+
 // Fairness: fewest games first, then oldest lastPlayed, with slight randomness
 export function pickPlayersForMatch(state: State){
   const playing = getCurrentlyPlayingIds(state.matches)
-  const available = state.players.filter(p=>!playing.has(p.id))
+  const restGap = Math.max(0, state.settings.minRestMatches ?? 2)
+  const recentPlayed = getRecentlyPlayedIds(state.matches, restGap)
+  let available = state.players.filter(p=>!playing.has(p.id))
+  // Enforce min rest-gap when possible (only if still >=4 players remain)
+  const excl = available.filter(p=>!recentPlayed.has(p.id))
+  if (excl.length >= 4) available = excl
   if (available.length < 4) return null as null | {A:string[];B:string[]}
+
+  // Whether to forbid repeating the exact same quartet (only when we have >4 choices)
+  const forbidQuartetRepeat = available.length > 4
+
+  // Partner usage frequencies to promote unique pairings
+  const partnerCounts = buildPartnerCounts(state.matches)
 
   // Helper to test a chosen 4 players and return a valid pairing
   function tryQuad(ids: string[]){
     // avoid repeating the exact same quartet as recent matches
     const key = ids.slice().sort().join('|')
-    if (recentQuartets.has(key)) return null
+    if (forbidQuartetRepeat && recentQuartets.has(key)) return null
     const [a,b,c,d] = ids
     const opts = [ {A:[a,b],B:[c,d]}, {A:[a,c],B:[b,d]}, {A:[a,d],B:[b,c]} ]
-    for (const op of opts){
-      if (!isPairBlacklisted(state.blacklist, op.A[0], op.A[1]) && !isPairBlacklisted(state.blacklist, op.B[0], op.B[1])) return op
+
+    const okBlacklist = (op:{A:string[];B:string[]}) => !isPairBlacklisted(state.blacklist, op.A[0], op.A[1]) && !isPairBlacklisted(state.blacklist, op.B[0], op.B[1])
+    const avoidRecent = (op:{A:string[];B:string[]}) => !recentPairs.has(pairKey(op.A[0],op.A[1])) && !recentPairs.has(pairKey(op.B[0],op.B[1]))
+    const preferMixing = (op:{A:string[];B:string[]}) => {
+      const lowA = (lowGroupIds.has(op.A[0])?1:0) + (lowGroupIds.has(op.A[1])?1:0)
+      const lowB = (lowGroupIds.has(op.B[0])?1:0) + (lowGroupIds.has(op.B[1])?1:0)
+      return lowA <= 1 && lowB <= 1
     }
-    return null as null | {A:string[];B:string[]}
+    const partnerCount = (op:{A:string[];B:string[]}) => {
+      const cA = partnerCounts.get(pairKey(op.A[0], op.A[1])) || 0
+      const cB = partnerCounts.get(pairKey(op.B[0], op.B[1])) || 0
+      return { cA, cB }
+    }
+
+    // First pass: strictly avoid recent pairs (recentPairLimit)
+    let candidates = opts.filter(op => okBlacklist(op) && avoidRecent(op))
+    if(candidates.length===0) candidates = opts.filter(op => okBlacklist(op))
+
+    // Choose best option by lexicographic score (lower is better)
+    let best: {A:string[];B:string[]}|null = null
+    let bestScore: number[]|null = null
+    for(const op of candidates){
+      const mixPenalty = preferMixing(op) ? 0 : 1
+      const recentPenalty = avoidRecent(op) ? 0 : 1
+      const {cA, cB} = partnerCount(op)
+      const nonFreshCount = (cA>0?1:0) + (cB>0?1:0)
+      const sumCount = cA + cB
+      const score = [mixPenalty, recentPenalty, nonFreshCount, sumCount]
+      if(!best || compareLex(score, bestScore! ) < 0){ best = op; bestScore = score }
+    }
+    return best as null | {A:string[];B:string[]}
   }
 
   // Build set of recent quartets to reduce repetition
@@ -52,11 +131,27 @@ export function pickPlayersForMatch(state: State){
       if (ids.length===4) recentQuartets.add(ids.slice().sort().join('|'))
     })
 
+  // Also track recent pairs to avoid repeating partners too frequently
+  const recentPairs = getRecentPairs(state.matches, Math.max(0, state.settings.recentPairLimit ?? 6))
+
+  // Lexicographic comparator
+  function compareLex(a:number[], b:number[]){
+    for(let i=0;i<Math.max(a.length,b.length);i++){
+      const av = a[i]??0, bv=b[i]??0
+      if(av<bv) return -1
+      if(av>bv) return 1
+    }
+    return 0
+  }
+
   // Bucket by games to force near-equal participation
   const minGames = Math.min(...available.map(p=>p.games))
   const b0 = available.filter(p=>p.games===minGames).sort((a,b)=> a.lastPlayed - b.lastPlayed)
   const b1 = available.filter(p=>p.games===minGames+1).sort((a,b)=> a.lastPlayed - b.lastPlayed)
   const b2 = available.filter(p=>p.games===minGames+2).sort((a,b)=> a.lastPlayed - b.lastPlayed)
+
+  // Identify the lowest-games group ids for mixing rule
+  const lowGroupIds = new Set(b0.map(p=>p.id))
 
   // Limit search width for performance
   const T0 = Math.min(8, b0.length)

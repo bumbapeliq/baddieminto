@@ -9,7 +9,7 @@ export function DefaultState(): State {
     courts: [],
     blacklist: {},
     matches: [],
-    settings: { promotionThresholds: [5, 15, 30] },
+    settings: { promotionThresholds: [5, 15, 30], recentPairLimit: 5, minRestMatches: 2 },
     meta: { createdAt: now(), updatedAt: now(), version: 1 },
   }
 }

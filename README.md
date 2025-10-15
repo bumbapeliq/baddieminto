@@ -27,7 +27,10 @@ Fitur
   - Import dari file JSON (restore/migrasi perangkat).
 
 Catatan Desain
-- Fairness: Pemilihan pemain mengutamakan jumlah main paling sedikit, lalu yang paling lama tidak bermain. Untuk kombinasi tim, sistem mencoba beberapa opsi untuk menghindari pasangan yang ada di blacklist.
+- Fairness: Pemilihan pemain mengutamakan jumlah main paling sedikit, lalu yang paling lama tidak bermain. Untuk kombinasi tim, sistem:
+  - Menghormati blacklist pasangan.
+  - Menghindari mengulang pasangan yang sama dalam beberapa match terakhir (cooldown pasangan).
+  - Memprioritaskan kombinasi yang tidak memasangkan dua pemain dengan jumlah main terendah di tim yang sama, agar pemain yang telat datang tidak terus-terusan berpasangan.
 - Peringkat: hanya naik berdasarkan total menang dan threshold yang disetel. Tidak ada penurunan otomatis; namun jika Anda menghapus history, total menang akan berkurang dan peringkat dihitung ulang sehingga bisa turun.
 
 Struktur Proyek
