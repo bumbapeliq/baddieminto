@@ -74,8 +74,9 @@ export function pickPlayersForMatch(state: State){
   if (excl.length >= 4) available = excl
   if (available.length < 4) return null as null | {A:string[];B:string[]}
 
-  // Whether to forbid repeating the exact same quartet (only when we have >4 choices)
-  const forbidQuartetRepeat = available.length > 4
+  // Whether to forbid repeating the exact same quartet
+  // Relax this when the pool is small or options are saturated to avoid dead-ends
+  let forbidQuartetRepeat = available.length > 4
 
   // Partner usage frequencies to promote unique pairings
   const partnerCounts = buildPartnerCounts(state.matches)
@@ -130,6 +131,15 @@ export function pickPlayersForMatch(state: State){
       const ids = [...m.teamA, ...m.teamB]
       if (ids.length===4) recentQuartets.add(ids.slice().sort().join('|'))
     })
+
+  // If the number of distinct quartets is small and has been exhausted recently,
+  // disable the quartet repeat ban to ensure we can always form a match.
+  const n = available.length
+  const comb4 = (k:number) => (k<4?0: (k*(k-1)*(k-2)*(k-3))/24)
+  const totalQuartets = comb4(n)
+  if (n <= 6 || recentQuartets.size >= totalQuartets - 1) {
+    forbidQuartetRepeat = false
+  }
 
   // Also track recent pairs to avoid repeating partners too frequently
   const recentPairs = getRecentPairs(state.matches, Math.max(0, state.settings.recentPairLimit ?? 6))
@@ -223,6 +233,26 @@ export function pickPlayersForMatch(state: State){
       while (pick.length < 4){ const i = Math.floor(Math.random()*K); if(!used.has(i)){ used.add(i); pick.push(ordered[i].id) } }
       const res = tryQuad(pick)
       if(res) return res
+    }
+  }
+
+  // Exhaustive final fallback: try all 4-combinations and all pairings, ignoring
+  // recent-pair and quartet repetition constraints, but still respecting blacklist.
+  // This ensures we can generate a match if any non-blacklisted pairing exists.
+  const idsAll = ordered.map(p=>p.id)
+  for (let i=0;i<idsAll.length;i++){
+    for (let j=i+1;j<idsAll.length;j++){
+      for (let k=j+1;k<idsAll.length;k++){
+        for (let l=k+1;l<idsAll.length;l++){
+          const quad = [idsAll[i], idsAll[j], idsAll[k], idsAll[l]]
+          const opts = [ {A:[quad[0],quad[1]],B:[quad[2],quad[3]]}, {A:[quad[0],quad[2]],B:[quad[1],quad[3]]}, {A:[quad[0],quad[3]],B:[quad[1],quad[2]]} ]
+          for (const op of opts){
+            if (!isPairBlacklisted(state.blacklist, op.A[0], op.A[1]) && !isPairBlacklisted(state.blacklist, op.B[0], op.B[1])){
+              return op
+            }
+          }
+        }
+      }
     }
   }
   return null
