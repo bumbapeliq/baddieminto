@@ -33,6 +33,9 @@ export default function App(){
     const all = [...A,...B]
     if(all.length!==4 || new Set(all).size!==4) return alert('Pilih 4 pemain berbeda.')
     if(all.some(id=>playing.has(id))) return alert('Ada pemain yang sedang bermain.')
+    // Disallow selecting inactive players
+    const inactive = all.filter(id=> state.players.find(p=>p.id===id)?.active===false)
+    if(inactive.length>0) return alert('Ada pemain nonaktif dalam pilihan.')
     if(isPairBlacklisted(state.blacklist, A[0], A[1]) || isPairBlacklisted(state.blacklist, B[0], B[1])) return alert('Pasangan ter-blacklist, pilih kombinasi lain.')
     const snapshotNames:Record<string,string>={}
     all.forEach(id=>{ const p=state.players.find(x=>x.id===id); if(p) snapshotNames[id]=p.name })
@@ -49,6 +52,8 @@ export default function App(){
       const all=[...A,...B]
       if(all.length!==4 || new Set(all).size!==4){ alert('Pilih 4 pemain berbeda.'); return s }
       if(all.some(id=>playing.has(id))){ alert('Ada pemain yang sedang bermain.'); return s }
+      const inactive = all.filter(id=> s.players.find(p=>p.id===id)?.active===false)
+      if(inactive.length>0){ alert('Ada pemain nonaktif dalam pilihan.'); return s }
       if(isPairBlacklisted(s.blacklist, A[0], A[1]) || isPairBlacklisted(s.blacklist, B[0], B[1])){ alert('Pasangan ter-blacklist, pilih kombinasi lain.'); return s }
       const snapshotNames:Record<string,string>={}
       all.forEach(id=>{ const p=s.players.find(x=>x.id===id); if(p) snapshotNames[id]=p.name })

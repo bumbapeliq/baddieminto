@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { getCurrentlyPlayingIds, pickPlayersForMatch } from '@/lib/core'
 
-type Player = { id: string; name: string; rank: number; wins: number; losses: number; games: number }
+type Player = { id: string; name: string; rank: number; wins: number; losses: number; games: number; active?: boolean }
 type Court = { id: string; name: string; currentMatchId: string | null }
 type Match = { status: 'ongoing'|'completed'|'canceled'; ts: number; teamA: string[]; teamB: string[]; winner: null|'A'|'B'; snapshotNames: Record<string,string> }
 export type DashboardState = { players: Player[]; courts: Court[]; matches: Match[] }
@@ -93,7 +93,7 @@ export default function DashboardPanel({ state, onStartMatch, onStartMatchManual
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                           {(() => {
                             const playing = getCurrentlyPlayingIds(state.matches)
-                            const options = state.players.filter(p=>!playing.has(p.id)).map(p=>({value:p.id, label:p.name}))
+                            const options = state.players.filter(p=> (p.active !== false) && !playing.has(p.id)).map(p=>({value:p.id, label:p.name}))
                             const cur = sel[c.id] || {}
                             return (
                               <>
@@ -177,7 +177,7 @@ export default function DashboardPanel({ state, onStartMatch, onStartMatchManual
                         const playing = getCurrentlyPlayingIds(state.matches)
                         const current = [...m.teamA, ...m.teamB]
                         current.forEach(id=> playing.delete(id))
-                        const options = state.players.filter(p=>!playing.has(p.id)).map(p=>({value:p.id, label:p.name}))
+                        const options = state.players.filter(p=> (p.active !== false) && !playing.has(p.id)).map(p=>({value:p.id, label:p.name}))
                         const cur = sel[c.id] || { A1:m.teamA[0], A2:m.teamA[1], B1:m.teamB[0], B2:m.teamB[1] }
                         return (
                           <>

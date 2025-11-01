@@ -68,7 +68,8 @@ export function pickPlayersForMatch(state: State){
   const playing = getCurrentlyPlayingIds(state.matches)
   const restGap = Math.max(0, state.settings.minRestMatches ?? 2)
   const recentPlayed = getRecentlyPlayedIds(state.matches, restGap)
-  let available = state.players.filter(p=>!playing.has(p.id))
+  // Only consider active players and those not currently playing
+  let available = state.players.filter(p=> (p.active !== false) && !playing.has(p.id))
   // Enforce min rest-gap when possible (only if still >=4 players remain)
   const excl = available.filter(p=>!recentPlayed.has(p.id))
   if (excl.length >= 4) available = excl
